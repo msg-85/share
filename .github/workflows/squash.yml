@@ -1,0 +1,29 @@
+name: monthly-squash
+# 12/7 결정: 공유 데이터는 매 수집마다 새로 봉인돼 기록이 쌓임 → 매월 과거 기록을 지우고 현재 파일만 남긴다.
+on:
+  schedule:
+    - cron: '0 19 1 * *'   # 매월 2일 04:00 KST (수집 05:31 전)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  squash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: squash history to one commit
+        run: |
+          git config user.name msg-85
+          git config user.email 353143044+msg-85@users.noreply.github.com
+          before=$(git rev-list --count HEAD)
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            old=$(git rev-parse HEAD)
+            git checkout -q --orphan fresh && git commit -q -m update
+            if git push -q --force-with-lease=main:$old origin fresh:main; then echo "squashed $before commits -> 1"; exit 0; fi
+            git checkout -q main 2>/dev/null || git checkout -q -B main origin/main; git branch -D fresh -q; sleep $((i * 20))
+          done
+          exit 1
